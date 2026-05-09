@@ -1,10 +1,558 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Hello World</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatGPT → Claude Export Tool</title>
+  <style>
+    :root {
+      --bg: #f7f7f8;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #7c3aed;
+      --primary-hover: #6d28d9;
+      --green: #059669;
+      --red: #dc2626;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* Header */
+    .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: #fff; padding: 20px 24px; display: flex; align-items: center; gap: 12px; }
+    .header-logo { width: 36px; height: 36px; background: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .header-title { font-size: 18px; font-weight: 600; }
+    .header-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+    /* Upload section */
+    #uploadSection { max-width: 680px; margin: 60px auto; padding: 0 20px; }
+    .steps { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+    .steps h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .step { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+    .step:last-child { margin-bottom: 0; }
+    .step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .step-text { font-size: 14px; line-height: 1.5; }
+    .step-text code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+    .upload-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 48px 24px; text-align: center; cursor: pointer; transition: border-color .2s, background .2s; background: var(--card); }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--primary); background: #f5f3ff; }
+    .upload-zone svg { color: var(--muted); margin-bottom: 12px; }
+    .upload-zone p { font-size: 15px; color: var(--muted); margin-bottom: 8px; }
+    .upload-zone strong { color: var(--text); }
+    .upload-zone small { font-size: 12px; color: #9ca3af; }
+    .upload-btn { display: inline-block; margin-top: 16px; padding: 10px 24px; background: var(--primary); color: #fff; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: background .2s; }
+    .upload-btn:hover { background: var(--primary-hover); }
+    #fileInput { display: none; }
+
+    /* Loading */
+    #loadingSection { display: none; max-width: 400px; margin: 80px auto; text-align: center; padding: 0 20px; }
+    .spinner { width: 40px; height: 40px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loadingSection p { color: var(--muted); font-size: 14px; }
+
+    /* Error */
+    .error-banner { background: #fef2f2; border: 1px solid #fecaca; color: var(--red); border-radius: 8px; padding: 12px 16px; font-size: 14px; margin-top: 16px; }
+
+    /* Dashboard */
+    #dashboard { display: none; }
+    .stats-bar { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
+    .stat { display: flex; flex-direction: column; }
+    .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .stats-actions { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; transition: all .15s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-outline:hover { background: #f5f3ff; }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: #f9fafb; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); background: var(--card); padding: 0 24px; }
+    .tab { padding: 14px 18px; font-size: 14px; font-weight: 500; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); transition: all .15s; margin-bottom: -1px; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .tab-badge { display: inline-block; background: #ede9fe; color: var(--primary); border-radius: 10px; padding: 1px 7px; font-size: 11px; margin-left: 6px; }
+
+    /* Tab panels */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: flex; }
+
+    /* Conversations tab */
+    #convTab { flex-direction: row; height: calc(100vh - 165px); }
+    .conv-list-panel { width: 320px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; background: var(--card); }
+    .conv-search { padding: 12px; border-bottom: 1px solid var(--border); }
+    .conv-search input { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none; background: var(--bg); }
+    .conv-search input:focus { border-color: var(--primary); }
+    .conv-list { overflow-y: auto; flex: 1; }
+    .conv-item { padding: 12px 14px; border-bottom: 1px solid #f3f4f6; cursor: pointer; transition: background .1s; }
+    .conv-item:hover { background: #f9fafb; }
+    .conv-item.selected { background: #f5f3ff; border-left: 3px solid var(--primary); padding-left: 11px; }
+    .conv-item-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+    .conv-item-meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; }
+    .conv-detail-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .conv-detail-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .conv-detail-header h3 { font-size: 15px; font-weight: 600; flex: 1; }
+    .conv-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .conv-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+    .message { display: flex; flex-direction: column; max-width: 85%; }
+    .message.user { align-self: flex-end; align-items: flex-end; }
+    .message.assistant { align-self: flex-start; align-items: flex-start; }
+    .message-role { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+    .message.user .message-role { color: var(--primary); }
+    .message.assistant .message-role { color: var(--green); }
+    .message-bubble { padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+    .message.user .message-bubble { background: #ede9fe; color: #3b0764; border-bottom-right-radius: 3px; }
+    .message.assistant .message-bubble { background: #f0fdf4; color: #052e16; border-bottom-left-radius: 3px; }
+    .load-more { text-align: center; padding: 12px; }
+
+    /* Memory tab */
+    #memTab.active { flex-direction: column; padding: 24px; max-width: 800px; gap: 16px; }
+    .memory-header { display: flex; align-items: center; justify-content: space-between; }
+    .memory-header h2 { font-size: 16px; font-weight: 600; }
+    .memory-list { display: flex; flex-direction: column; gap: 8px; }
+    .memory-item { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; font-size: 14px; line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }
+    .memory-item::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex-shrink: 0; margin-top: 6px; }
+    .no-data { color: var(--muted); font-size: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 32px; text-align: center; }
+
+    /* Account tab */
+    #acctTab.active { flex-direction: column; padding: 24px; max-width: 600px; gap: 12px; }
+    .acct-field { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .acct-field-label { font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; }
+    .acct-field-value { font-size: 14px; font-weight: 500; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #1f2937; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(10px); transition: all .25s; pointer-events: none; z-index: 100; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 640px) {
+      #convTab { flex-direction: column; height: auto; }
+      .conv-list-panel { width: 100%; height: 300px; border-right: none; border-bottom: 1px solid var(--border); }
+      .conv-detail-panel { height: 400px; }
+      .stats-bar { gap: 16px; }
+      .stats-actions { margin-left: 0; width: 100%; }
+    }
+  </style>
 </head>
 <body>
-    <h1>Hello from the Web!</h1>
-    <p>esto esta en pipeline, health update 28 july 2025</p>
+
+<div class="header">
+  <div class="header-logo">C</div>
+  <div>
+    <div class="header-title">ChatGPT → Claude Export Tool</div>
+    <div class="header-sub">Import your ChatGPT history and memories to use with Claude</div>
+  </div>
+</div>
+
+<!-- Upload Section -->
+<div id="uploadSection">
+  <div class="steps">
+    <h2>How to export your ChatGPT data</h2>
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-text">Open <strong>chatgpt.com</strong> and click your profile picture in the top-right corner.</div>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-text">Go to <strong>Settings</strong> → <strong>Data Controls</strong> → <strong>Export data</strong>, then click <strong>Export</strong>.</div>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <div class="step-text">Wait for an email from OpenAI (usually within minutes). Download the <code>.zip</code> file attached.</div>
+    </div>
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-text">Upload the <code>.zip</code> file below — everything stays on this server and is never shared.</div>
+    </div>
+  </div>
+
+  <div class="upload-zone" id="uploadZone">
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <p><strong>Drop your ChatGPT export .zip here</strong></p>
+    <p>or</p>
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Browse file</button>
+    <br><small style="display:block;margin-top:10px;">Supports the standard ChatGPT data export ZIP (up to 500 MB)</small>
+  </div>
+  <input type="file" id="fileInput" accept=".zip">
+  <div id="uploadError"></div>
+</div>
+
+<!-- Loading Section -->
+<div id="loadingSection">
+  <div class="spinner"></div>
+  <p>Parsing your ChatGPT export&hellip;<br>This may take a moment for large exports.</p>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard">
+  <div class="stats-bar">
+    <div class="stat"><span class="stat-value" id="statConvs">0</span><span class="stat-label">Conversations</span></div>
+    <div class="stat"><span class="stat-value" id="statMsgs">0</span><span class="stat-label">Messages</span></div>
+    <div class="stat"><span class="stat-value" id="statMems">0</span><span class="stat-label">Memories</span></div>
+    <div class="stat"><span class="stat-value" id="statRange">—</span><span class="stat-label">Date Range</span></div>
+    <div class="stats-actions">
+      <button class="btn btn-primary" onclick="exportAllForClaude()">Download All for Claude</button>
+      <button class="btn btn-ghost" onclick="resetApp()">New Upload</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="convTab" onclick="switchTab('convTab')">Conversations <span class="tab-badge" id="convBadge">0</span></div>
+    <div class="tab" data-tab="memTab" onclick="switchTab('memTab')">Memory <span class="tab-badge" id="memBadge">0</span></div>
+    <div class="tab" data-tab="acctTab" onclick="switchTab('acctTab')">Account</div>
+  </div>
+
+  <!-- Conversations Tab -->
+  <div class="tab-panel active" id="convTab">
+    <div class="conv-list-panel">
+      <div class="conv-search">
+        <input type="text" id="searchInput" placeholder="Search conversations..." oninput="handleSearch(this.value)">
+      </div>
+      <div class="conv-list" id="convList"></div>
+      <div class="load-more" id="loadMore" style="display:none;">
+        <button class="btn btn-ghost" onclick="loadMoreConvs()">Load more</button>
+      </div>
+    </div>
+    <div class="conv-detail-panel">
+      <div class="conv-placeholder" id="convPlaceholder">Select a conversation to view it</div>
+      <div id="convDetail" style="display:none; flex-direction:column; height:100%;">
+        <div class="conv-detail-header">
+          <h3 id="convDetailTitle"></h3>
+          <button class="btn btn-outline" onclick="copyConvForClaude()">Copy for Claude</button>
+        </div>
+        <div class="conv-messages" id="convMessages"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Memory Tab -->
+  <div class="tab-panel" id="memTab">
+    <div class="memory-header">
+      <h2>Stored Memories</h2>
+      <button class="btn btn-primary" onclick="copyMemoriesForClaude()">Copy as Claude Context</button>
+    </div>
+    <div id="memoryList"></div>
+  </div>
+
+  <!-- Account Tab -->
+  <div class="tab-panel" id="acctTab">
+    <div id="acctFields"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let appData = null;
+  let filteredConvs = [];
+  let displayedCount = 0;
+  let selectedConvId = null;
+  const PAGE_SIZE = 30;
+
+  // --- File upload wiring ---
+
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  async function handleFile(file) {
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      showError('Please select a .zip file exported from ChatGPT.');
+      return;
+    }
+    showError('');
+    show('loadingSection');
+    hide('uploadSection');
+
+    const form = new FormData();
+    form.append('file', file);
+
+    try {
+      const res = await fetch('/api/parse-export', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || 'Unexpected error');
+      appData = data;
+      renderDashboard();
+    } catch (err) {
+      hide('loadingSection');
+      show('uploadSection');
+      showError(err.message);
+    }
+  }
+
+  // --- Dashboard rendering ---
+
+  function renderDashboard() {
+    hide('loadingSection');
+    show('dashboard');
+
+    const convs = appData.conversations || [];
+    const mems = normalizeMemories(appData.memories);
+    const totalMsgs = convs.reduce((s, c) => s + (c.messages || []).length, 0);
+
+    document.getElementById('statConvs').textContent = convs.length.toLocaleString();
+    document.getElementById('statMsgs').textContent = totalMsgs.toLocaleString();
+    document.getElementById('statMems').textContent = mems.length.toLocaleString();
+    document.getElementById('convBadge').textContent = convs.length.toLocaleString();
+    document.getElementById('memBadge').textContent = mems.length.toLocaleString();
+
+    // Date range
+    const times = convs.map(c => c.create_time).filter(Boolean);
+    if (times.length) {
+      const oldest = new Date(Math.min(...times) * 1000).getFullYear();
+      const newest = new Date(Math.max(...times) * 1000).getFullYear();
+      document.getElementById('statRange').textContent = oldest === newest ? String(oldest) : `${oldest}–${newest}`;
+    }
+
+    filteredConvs = convs;
+    displayedCount = 0;
+    renderConvList();
+    renderMemories(mems);
+    renderAccount(appData.user);
+  }
+
+  // --- Conversations ---
+
+  function renderConvList() {
+    const list = document.getElementById('convList');
+    const start = 0;
+    const items = filteredConvs.slice(start, PAGE_SIZE);
+    list.innerHTML = items.map(convItemHTML).join('');
+    displayedCount = items.length;
+
+    const loadMore = document.getElementById('loadMore');
+    loadMore.style.display = filteredConvs.length > displayedCount ? 'block' : 'none';
+  }
+
+  function loadMoreConvs() {
+    const list = document.getElementById('convList');
+    const next = filteredConvs.slice(displayedCount, displayedCount + PAGE_SIZE);
+    list.innerHTML += next.map(convItemHTML).join('');
+    displayedCount += next.length;
+    if (displayedCount >= filteredConvs.length)
+      document.getElementById('loadMore').style.display = 'none';
+  }
+
+  function convItemHTML(conv) {
+    const date = conv.create_time ? fmtDate(conv.create_time) : '';
+    const count = (conv.messages || []).length;
+    const sel = conv.id === selectedConvId ? 'selected' : '';
+    const title = escHtml(conv.title || 'Untitled');
+    return `<div class="conv-item ${sel}" onclick="selectConv('${conv.id}')">
+      <div class="conv-item-title">${title}</div>
+      <div class="conv-item-meta"><span>${date}</span><span>${count} msg${count !== 1 ? 's' : ''}</span></div>
+    </div>`;
+  }
+
+  function handleSearch(q) {
+    const query = q.trim().toLowerCase();
+    filteredConvs = query
+      ? (appData.conversations || []).filter(c =>
+          (c.title || '').toLowerCase().includes(query) ||
+          (c.messages || []).some(m => m.content.toLowerCase().includes(query)))
+      : (appData.conversations || []);
+    displayedCount = 0;
+    renderConvList();
+    document.getElementById('convDetail').style.display = 'none';
+    document.getElementById('convPlaceholder').style.display = 'flex';
+    selectedConvId = null;
+  }
+
+  function selectConv(id) {
+    selectedConvId = id;
+    const conv = (appData.conversations || []).find(c => c.id === id);
+    if (!conv) return;
+
+    // Re-render list to update selected state
+    document.querySelectorAll('.conv-item').forEach(el => {
+      el.classList.toggle('selected', el.getAttribute('onclick') === `selectConv('${id}')`);
+    });
+
+    document.getElementById('convPlaceholder').style.display = 'none';
+    const detail = document.getElementById('convDetail');
+    detail.style.display = 'flex';
+    document.getElementById('convDetailTitle').textContent = conv.title || 'Untitled';
+
+    const msgsEl = document.getElementById('convMessages');
+    msgsEl.innerHTML = (conv.messages || []).map(m => `
+      <div class="message ${m.role}">
+        <div class="message-role">${m.role === 'user' ? 'You' : 'ChatGPT'}</div>
+        <div class="message-bubble">${escHtml(m.content)}</div>
+      </div>`).join('');
+    msgsEl.scrollTop = 0;
+  }
+
+  function copyConvForClaude() {
+    if (!selectedConvId) return;
+    const conv = (appData.conversations || []).find(c => c.id === selectedConvId);
+    if (!conv) return;
+    const lines = [`# Previous ChatGPT conversation: ${conv.title}`, ''];
+    (conv.messages || []).forEach(m => {
+      lines.push(`**${m.role === 'user' ? 'Me' : 'ChatGPT'}:**`);
+      lines.push(m.content);
+      lines.push('');
+    });
+    copyToClipboard(lines.join('\n'), 'Conversation copied — paste it into a Claude chat!');
+  }
+
+  // --- Memories ---
+
+  function normalizeMemories(raw) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+      return raw.map(item => {
+        if (typeof item === 'string') return item;
+        return item.text || item.memory || item.content || JSON.stringify(item);
+      }).filter(Boolean);
+    }
+    if (typeof raw === 'object') {
+      const arr = raw.memories || raw.items || Object.values(raw);
+      return normalizeMemories(arr);
+    }
+    return [];
+  }
+
+  function renderMemories(mems) {
+    const el = document.getElementById('memoryList');
+    if (!mems.length) {
+      el.innerHTML = `<div class="no-data">No memories found in this export.<br>ChatGPT memory data may not be included in all exports.</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="memory-list">${mems.map(m => `<div class="memory-item">${escHtml(m)}</div>`).join('')}</div>`;
+  }
+
+  function copyMemoriesForClaude() {
+    const mems = normalizeMemories(appData?.memories);
+    if (!mems.length) { showToast('No memories to copy.'); return; }
+    const text = `The following are things ChatGPT has learned about me over time. Please use this context going forward:\n\n${mems.map(m => `- ${m}`).join('\n')}`;
+    copyToClipboard(text, 'Memories copied — paste at the start of any Claude conversation!');
+  }
+
+  // --- Account ---
+
+  function renderAccount(user) {
+    const el = document.getElementById('acctFields');
+    if (!user) {
+      el.innerHTML = `<div class="no-data">No account info found in this export.</div>`;
+      return;
+    }
+    const fields = [
+      ['Name', user.name],
+      ['Email', user.email],
+      ['Phone', user.phone_number],
+      ['Account ID', user.id],
+      ['Created', user.created ? fmtDate(new Date(user.created).getTime() / 1000) : null],
+    ].filter(([, v]) => v);
+    el.innerHTML = fields.map(([label, val]) => `
+      <div class="acct-field">
+        <span class="acct-field-label">${label}</span>
+        <span class="acct-field-value">${escHtml(String(val))}</span>
+      </div>`).join('');
+  }
+
+  // --- Export all for Claude ---
+
+  function exportAllForClaude() {
+    if (!appData) return;
+    const lines = [];
+    lines.push('# My ChatGPT Data Export — Formatted for Claude');
+    lines.push('');
+
+    // Account
+    if (appData.user) {
+      lines.push('## Account');
+      if (appData.user.name) lines.push(`- Name: ${appData.user.name}`);
+      if (appData.user.email) lines.push(`- Email: ${appData.user.email}`);
+      lines.push('');
+    }
+
+    // Memories
+    const mems = normalizeMemories(appData.memories);
+    if (mems.length) {
+      lines.push('## Memories (things ChatGPT learned about me)');
+      mems.forEach(m => lines.push(`- ${m}`));
+      lines.push('');
+    }
+
+    // Conversations
+    lines.push(`## Conversations (${(appData.conversations || []).length} total)`);
+    lines.push('');
+    (appData.conversations || []).forEach((conv, i) => {
+      lines.push(`### ${i + 1}. ${conv.title || 'Untitled'}`);
+      if (conv.create_time) lines.push(`*${fmtDate(conv.create_time)}*`);
+      lines.push('');
+      (conv.messages || []).forEach(m => {
+        lines.push(`**${m.role === 'user' ? 'Me' : 'ChatGPT'}:** ${m.content}`);
+        lines.push('');
+      });
+    });
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'chatgpt-export-for-claude.md';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Downloaded! You can attach this .md file to any Claude conversation.');
+  }
+
+  // --- Tabs ---
+
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === tabId));
+  }
+
+  // --- Utilities ---
+
+  function resetApp() {
+    appData = null; filteredConvs = []; displayedCount = 0; selectedConvId = null;
+    document.getElementById('searchInput').value = '';
+    document.getElementById('fileInput').value = '';
+    hide('dashboard'); show('uploadSection'); showError('');
+    switchTab('convTab');
+  }
+
+  function show(id) { document.getElementById(id).style.display = id === 'dashboard' ? 'block' : id === 'loadingSection' ? 'block' : 'block'; }
+  function hide(id) { document.getElementById(id).style.display = 'none'; }
+  function showError(msg) {
+    const el = document.getElementById('uploadError');
+    el.innerHTML = msg ? `<div class="error-banner">${escHtml(msg)}</div>` : '';
+  }
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function fmtDate(ts) {
+    return new Date(ts * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  function copyToClipboard(text, successMsg) {
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => showToast('Copy failed — try a modern browser.'));
+  }
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
 </body>
 </html>
