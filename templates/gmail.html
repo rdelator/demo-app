@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Account Gmail · Claude-in-Claude</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-bottom: .25rem;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: #64748b;
+      font-size: .875rem;
+      margin-bottom: 2rem;
+    }
+
+    /* Account pills */
+    #accounts-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-bottom: 1.5rem;
+      min-height: 2rem;
+    }
+
+    .account-pill {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: .25rem .75rem;
+      font-size: .8rem;
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+    }
+
+    .account-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+    }
+
+    .no-accounts {
+      color: #ef4444;
+      font-size: .85rem;
+      padding: .5rem;
+      background: #1e1e2e;
+      border: 1px dashed #ef4444;
+      border-radius: 6px;
+    }
+
+    /* Query form */
+    .query-form {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .query-form label {
+      display: block;
+      font-size: .8rem;
+      color: #94a3b8;
+      margin-bottom: .5rem;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+
+    textarea {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: .95rem;
+      padding: .75rem;
+      resize: vertical;
+      min-height: 80px;
+      font-family: inherit;
+    }
+    textarea:focus { outline: none; border-color: #7c3aed; }
+
+    .mode-row {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .mode-label {
+      font-size: .85rem;
+      color: #94a3b8;
+    }
+
+    .radio-group { display: flex; gap: .75rem; }
+
+    .radio-group label {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+      font-size: .875rem;
+      color: #e2e8f0;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    .radio-group input { accent-color: #7c3aed; }
+
+    .submit-btn {
+      margin-left: auto;
+      background: #7c3aed;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: .6rem 1.4rem;
+      font-size: .9rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background .15s;
+    }
+    .submit-btn:hover:not(:disabled) { background: #6d28d9; }
+    .submit-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Results */
+    #results { margin-bottom: 1.5rem; }
+
+    .spinner {
+      display: none;
+      text-align: center;
+      padding: 2rem;
+      color: #64748b;
+      font-size: .9rem;
+    }
+    .spinner.active { display: block; }
+
+    .result-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .result-card h3 {
+      font-size: .9rem;
+      color: #94a3b8;
+      margin-bottom: .75rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+
+    .result-card h3 .tag {
+      background: #312e81;
+      color: #a5b4fc;
+      border-radius: 4px;
+      padding: .1rem .4rem;
+      font-size: .7rem;
+      font-family: monospace;
+    }
+
+    .result-body {
+      font-size: .9rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .result-error .result-body { color: #f87171; }
+
+    /* Explainer */
+    details {
+      background: #1a1a2e;
+      border: 1px solid #2d2d4e;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: .875rem;
+      color: #a78bfa;
+      user-select: none;
+      font-weight: 600;
+    }
+    summary:hover { color: #c4b5fd; }
+
+    pre {
+      margin-top: 1rem;
+      background: #0a0a1a;
+      border: 1px solid #1e1e3f;
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      font-size: .8rem;
+      line-height: 1.5;
+      color: #d4d4d4;
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .mode-row { flex-direction: column; align-items: flex-start; }
+      .submit-btn { width: 100%; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Multi-Account Gmail</h1>
+  <p class="subtitle">
+    Claude-in-Claude · Each account gets its own inner Claude + Gmail MCP session
+  </p>
+
+  <!-- Account pills -->
+  <div id="accounts-bar">
+    <span style="color:#64748b;font-size:.85rem">Loading accounts…</span>
+  </div>
+
+  <!-- Query form -->
+  <div class="query-form">
+    <label for="query-input">Query</label>
+    <textarea
+      id="query-input"
+      placeholder="e.g. Summarise the 5 most recent unread emails, or find anything about invoices this month"
+    >Summarise the 3 most recent unread emails.</textarea>
+
+    <div class="mode-row">
+      <span class="mode-label">Mode:</span>
+      <div class="radio-group">
+        <label>
+          <input type="radio" name="mode" value="orchestrate" checked />
+          Orchestrate (outer Claude decides per-account sub-queries)
+        </label>
+        <label>
+          <input type="radio" name="mode" value="parallel" />
+          Parallel (same query to every account simultaneously)
+        </label>
+      </div>
+      <button class="submit-btn" id="submit-btn" onclick="runQuery()">Run</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="spinner" id="spinner">⏳ Querying Gmail accounts via Claude-in-Claude…</div>
+  </div>
+
+  <!-- Explainer -->
+  <details>
+    <summary>How does this work? (Claude-in-Claude + MCP connector)</summary>
+    <pre id="code-snippet">Loading…</pre>
+  </details>
+
+</div>
+
+<script>
+// ── Load accounts on page load ──────────────────────────────────────────────
+async function loadAccounts() {
+  const bar = document.getElementById('accounts-bar');
+  try {
+    const res = await fetch('/api/gmail/accounts');
+    const data = await res.json();
+    if (!data.configured || data.accounts.length === 0) {
+      bar.innerHTML = `<div class="no-accounts">
+        No Gmail accounts configured. Set the <code>GMAIL_ACCOUNTS</code>
+        environment variable (JSON array with email + oauth_token).
+      </div>`;
+      document.getElementById('submit-btn').disabled = true;
+    } else {
+      bar.innerHTML = data.accounts.map(a => `
+        <div class="account-pill">
+          <span class="dot"></span>
+          <span>${a.label !== a.email ? a.label + ' — ' : ''}${a.email}</span>
+        </div>`).join('');
+    }
+  } catch (e) {
+    bar.innerHTML = `<span style="color:#ef4444">Failed to load accounts: ${e}</span>`;
+  }
+}
+
+// ── Load code snippet ────────────────────────────────────────────────────────
+async function loadSnippet() {
+  try {
+    const res = await fetch('/api/gmail/demo');
+    const data = await res.json();
+    document.getElementById('code-snippet').textContent = data.snippet;
+  } catch (_) {}
+}
+
+// ── Run query ────────────────────────────────────────────────────────────────
+async function runQuery() {
+  const query = document.getElementById('query-input').value.trim();
+  if (!query) return;
+
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const resultsEl = document.getElementById('results');
+  const spinner = document.getElementById('spinner');
+  const btn = document.getElementById('submit-btn');
+
+  resultsEl.innerHTML = '';
+  resultsEl.appendChild(spinner);
+  spinner.classList.add('active');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/gmail/query', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query, mode}),
+    });
+    const data = await res.json();
+
+    spinner.classList.remove('active');
+    resultsEl.removeChild(spinner);
+
+    if (data.error) {
+      resultsEl.innerHTML = `<div class="result-card result-error">
+        <h3>Error</h3>
+        <div class="result-body">${escapeHtml(data.error)}</div>
+      </div>`;
+      return;
+    }
+
+    if (data.mode === 'orchestrate') {
+      resultsEl.innerHTML = `<div class="result-card">
+        <h3>Orchestrator response <span class="tag">claude-in-claude</span></h3>
+        <div class="result-body">${escapeHtml(data.answer)}</div>
+      </div>`;
+    } else {
+      resultsEl.innerHTML = data.results.map(r => `
+        <div class="result-card ${r.error ? 'result-error' : ''}">
+          <h3>
+            ${escapeHtml(r.account)}
+            <span style="color:#64748b;font-size:.8rem">${escapeHtml(r.email)}</span>
+            <span class="tag">inner claude</span>
+          </h3>
+          <div class="result-body">${escapeHtml(r.error || r.answer || '(empty)')}</div>
+        </div>`).join('');
+    }
+  } catch (e) {
+    spinner.classList.remove('active');
+    resultsEl.innerHTML = `<div class="result-card result-error">
+      <h3>Network error</h3>
+      <div class="result-body">${escapeHtml(String(e))}</div>
+    </div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+loadAccounts();
+loadSnippet();
+</script>
+</body>
+</html>
