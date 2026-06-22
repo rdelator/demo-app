@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Voice Recorder</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f13;
+      color: #e0e0e8;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 32px;
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: 0.04em; color: #a0a0c0; margin-bottom: 28px; }
+
+    /* Status ring */
+    .status-ring {
+      width: 180px; height: 180px;
+      border-radius: 50%;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      background: #1a1a24;
+      box-shadow: 0 0 0 4px #2a2a3a;
+      margin-bottom: 20px;
+    }
+    .status-ring:active { transform: scale(0.96); }
+    .status-ring.idle { box-shadow: 0 0 0 4px #2a2a3a; }
+    .status-ring.listening { box-shadow: 0 0 0 4px #2255dd, 0 0 32px #2255dd55; animation: pulse-blue 2s infinite; }
+    .status-ring.recording { box-shadow: 0 0 0 4px #dd2244, 0 0 40px #dd224455; animation: pulse-red 1s infinite; }
+    .status-ring.saving { box-shadow: 0 0 0 4px #22bb66, 0 0 32px #22bb6655; }
+
+    @keyframes pulse-blue {
+      0%, 100% { box-shadow: 0 0 0 4px #2255dd, 0 0 24px #2255dd44; }
+      50%       { box-shadow: 0 0 0 6px #3366ff, 0 0 48px #3366ff66; }
+    }
+    @keyframes pulse-red {
+      0%, 100% { box-shadow: 0 0 0 4px #dd2244, 0 0 24px #dd224444; }
+      50%       { box-shadow: 0 0 0 8px #ff3355, 0 0 56px #ff335566; }
+    }
+
+    .ring-icon { font-size: 2.5rem; margin-bottom: 6px; }
+    .ring-label { font-size: 0.8rem; letter-spacing: 0.08em; color: #8888aa; text-transform: uppercase; }
+    .ring-sublabel { font-size: 0.7rem; color: #55557a; margin-top: 2px; }
+
+    /* Volume bar */
+    .vol-wrap { width: 100%; max-width: 340px; margin-bottom: 28px; }
+    .vol-label { font-size: 0.7rem; color: #55557a; text-align: center; margin-bottom: 6px; letter-spacing: 0.06em; }
+    .vol-bar-bg {
+      height: 8px; border-radius: 4px; background: #1e1e2e;
+      overflow: hidden; position: relative;
+    }
+    .vol-bar-fill {
+      height: 100%; border-radius: 4px; width: 0%;
+      background: linear-gradient(90deg, #2255dd, #33aaff);
+      transition: width 0.05s linear;
+    }
+    .vol-bar-fill.recording { background: linear-gradient(90deg, #dd2244, #ff6644); }
+    .threshold-marker {
+      position: absolute; top: 0; height: 100%; width: 2px; background: #ffffff44;
+    }
+
+    /* Settings row */
+    .settings { width: 100%; max-width: 340px; margin-bottom: 28px; }
+    .settings h2 { font-size: 0.7rem; color: #55557a; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #1a1a24; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+    }
+    .setting-row label { font-size: 0.82rem; color: #b0b0cc; }
+    .setting-row input[type=range] { width: 110px; accent-color: #4477ff; }
+    .setting-row span { font-size: 0.75rem; color: #7777aa; min-width: 36px; text-align: right; }
+
+    /* Recordings list */
+    .recordings { width: 100%; max-width: 340px; }
+    .recordings h2 { font-size: 0.7rem; color: #55557a; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+    #rec-list { display: flex; flex-direction: column; gap: 8px; }
+    .rec-item {
+      background: #1a1a24; border-radius: 12px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .rec-item-top { display: flex; align-items: center; justify-content: space-between; }
+    .rec-name { font-size: 0.78rem; color: #c0c0e0; font-family: monospace; }
+    .rec-size { font-size: 0.68rem; color: #55557a; }
+    .rec-actions { display: flex; gap: 8px; }
+    .rec-actions button {
+      background: #2a2a3e; border: none; border-radius: 8px; padding: 6px 12px;
+      color: #9090bb; font-size: 0.75rem; cursor: pointer;
+      transition: background 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .rec-actions button:active { background: #3a3a5e; }
+    .rec-actions .dl-btn { color: #5599ff; }
+    .rec-actions .del-btn { color: #ff4455; }
+    audio { width: 100%; height: 32px; }
+
+    .empty-state { text-align: center; color: #44445a; font-size: 0.82rem; padding: 20px 0; }
+
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #22bb66; color: #fff; font-size: 0.82rem; padding: 10px 20px;
+      border-radius: 20px; opacity: 0; pointer-events: none;
+      transition: opacity 0.3s; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<h1>🎙 Voice Recorder</h1>
+
+<div class="status-ring idle" id="ring">
+  <div class="ring-icon" id="ring-icon">🎤</div>
+  <div class="ring-label" id="ring-label">Tap to Start</div>
+  <div class="ring-sublabel" id="ring-sublabel">Voice Activated</div>
+</div>
+
+<div class="vol-wrap">
+  <div class="vol-label">VOICE LEVEL</div>
+  <div class="vol-bar-bg">
+    <div class="vol-bar-fill" id="vol-fill"></div>
+    <div class="threshold-marker" id="thresh-marker"></div>
+  </div>
+</div>
+
+<div class="settings">
+  <h2>Settings</h2>
+  <div class="setting-row">
+    <label>Sensitivity</label>
+    <input type="range" id="thresh-slider" min="1" max="30" value="8" step="1">
+    <span id="thresh-val">8</span>
+  </div>
+  <div class="setting-row">
+    <label>Silence Timeout</label>
+    <input type="range" id="silence-slider" min="500" max="4000" value="1500" step="100">
+    <span id="silence-val">1.5s</span>
+  </div>
+</div>
+
+<div class="recordings">
+  <h2>Saved Recordings</h2>
+  <div id="rec-list"><div class="empty-state">No recordings yet</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ring = document.getElementById('ring');
+const ringIcon = document.getElementById('ring-icon');
+const ringLabel = document.getElementById('ring-label');
+const ringSub = document.getElementById('ring-sublabel');
+const volFill = document.getElementById('vol-fill');
+const threshMarker = document.getElementById('thresh-marker');
+const threshSlider = document.getElementById('thresh-slider');
+const threshVal = document.getElementById('thresh-val');
+const silenceSlider = document.getElementById('silence-slider');
+const silenceVal = document.getElementById('silence-val');
+const recList = document.getElementById('rec-list');
+const toast = document.getElementById('toast');
+
+let audioCtx, analyser, stream, mediaRecorder;
+let chunks = [];
+let vadActive = false;
+let isRecording = false;
+let silenceTimer = null;
+let animFrame = null;
+let vadThreshold = 0.008;
+let silenceDuration = 1500;
+let mimeType = '';
+
+function getBestMimeType() {
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/ogg',
+    'audio/mp4',
+  ];
+  for (const t of candidates) {
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+function showToast(msg, color = '#22bb66') {
+  toast.textContent = msg;
+  toast.style.background = color;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+function setRingState(state) {
+  ring.className = 'status-ring ' + state;
+  const states = {
+    idle:      { icon: '🎤', label: 'Tap to Start', sub: 'Voice Activated', fill: false },
+    listening: { icon: '👂', label: 'Listening…',   sub: 'Speak to record',  fill: false },
+    recording: { icon: '⏺',  label: 'Recording',    sub: 'Silence to stop',  fill: true  },
+    saving:    { icon: '💾', label: 'Saving…',       sub: '',                 fill: false },
+  };
+  const s = states[state] || states.idle;
+  ringIcon.textContent = s.icon;
+  ringLabel.textContent = s.label;
+  ringSub.textContent = s.sub;
+  volFill.className = 'vol-bar-fill' + (s.fill ? ' recording' : '');
+}
+
+function startRecording() {
+  if (isRecording) return;
+  isRecording = true;
+  chunks = [];
+  mimeType = getBestMimeType();
+  const opts = { audioBitsPerSecond: 32000 };
+  if (mimeType) opts.mimeType = mimeType;
+  try {
+    mediaRecorder = new MediaRecorder(stream, opts);
+  } catch(e) {
+    mediaRecorder = new MediaRecorder(stream);
+  }
+  mimeType = mediaRecorder.mimeType || mimeType;
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  mediaRecorder.onstop = onRecordingStop;
+  mediaRecorder.start(100);
+  setRingState('recording');
+}
+
+function stopRecording() {
+  if (!isRecording || !mediaRecorder) return;
+  isRecording = false;
+  mediaRecorder.stop();
+  setRingState('saving');
+}
+
+async function onRecordingStop() {
+  const blob = new Blob(chunks, { type: mimeType || 'audio/webm' });
+  chunks = [];
+  if (blob.size < 2000) { setRingState('listening'); return; } // too short, discard
+  await saveRecording(blob);
+  setRingState('listening');
+}
+
+async function saveRecording(blob) {
+  const form = new FormData();
+  form.append('audio', blob, 'recording');
+  try {
+    const res = await fetch('/api/save-recording', { method: 'POST', body: form });
+    if (res.ok) {
+      const data = await res.json();
+      showToast(`Saved ${formatBytes(data.size)}`);
+      loadRecordings();
+    }
+  } catch(e) {
+    showToast('Save failed', '#dd2244');
+  }
+}
+
+const dataArr = new Float32Array(2048);
+function getRMS() {
+  analyser.getFloatTimeDomainData(dataArr);
+  let sum = 0;
+  for (let i = 0; i < dataArr.length; i++) sum += dataArr[i] * dataArr[i];
+  return Math.sqrt(sum / dataArr.length);
+}
+
+function vadLoop() {
+  if (!vadActive) return;
+  const rms = getRMS();
+
+  // Update volume bar (scale 0-0.15 rms to 0-100%)
+  const pct = Math.min(100, (rms / 0.15) * 100);
+  volFill.style.width = pct + '%';
+
+  if (rms >= vadThreshold) {
+    if (!isRecording) startRecording();
+    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+  } else if (isRecording && !silenceTimer) {
+    silenceTimer = setTimeout(() => {
+      silenceTimer = null;
+      stopRecording();
+    }, silenceDuration);
+  }
+
+  animFrame = requestAnimationFrame(vadLoop);
+}
+
+async function activateVAD() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 44100 } });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.3;
+    source.connect(analyser);
+    vadActive = true;
+    setRingState('listening');
+    vadLoop();
+  } catch(e) {
+    showToast('Mic access denied', '#dd2244');
+  }
+}
+
+function deactivateVAD() {
+  vadActive = false;
+  if (animFrame) cancelAnimationFrame(animFrame);
+  if (isRecording) stopRecording();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (audioCtx) audioCtx.close();
+  volFill.style.width = '0%';
+  setRingState('idle');
+}
+
+ring.addEventListener('click', () => {
+  if (!vadActive) activateVAD();
+  else deactivateVAD();
+});
+
+// Settings
+threshSlider.addEventListener('input', () => {
+  const v = parseInt(threshSlider.value);
+  threshVal.textContent = v;
+  vadThreshold = v / 1000;
+  threshMarker.style.left = Math.min(98, (v / 0.15)) + '%';
+});
+silenceSlider.addEventListener('input', () => {
+  silenceDuration = parseInt(silenceSlider.value);
+  silenceVal.textContent = (silenceDuration / 1000).toFixed(1) + 's';
+});
+// Init threshold marker position
+threshMarker.style.left = Math.min(98, (8 / 0.15)) + '%';
+
+// Recordings
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+function formatDate(ts) {
+  return new Date(ts * 1000).toLocaleString();
+}
+
+async function loadRecordings() {
+  try {
+    const res = await fetch('/api/recordings');
+    const data = await res.json();
+    if (!data.files.length) {
+      recList.innerHTML = '<div class="empty-state">No recordings yet</div>';
+      return;
+    }
+    recList.innerHTML = data.files.map(f => `
+      <div class="rec-item" id="item-${f.filename}">
+        <div class="rec-item-top">
+          <span class="rec-name">${f.filename}</span>
+          <span class="rec-size">${formatBytes(f.size)}</span>
+        </div>
+        <audio controls src="/recordings/${f.filename}"></audio>
+        <div class="rec-actions">
+          <a href="/recordings/${f.filename}" download="${f.filename}">
+            <button class="dl-btn">⬇ Download</button>
+          </a>
+          <button class="del-btn" onclick="deleteRecording('${f.filename}')">✕ Delete</button>
+        </div>
+      </div>`).join('');
+  } catch(e) { /* network error */ }
+}
+
+async function deleteRecording(filename) {
+  try {
+    const res = await fetch('/api/recordings/' + encodeURIComponent(filename), { method: 'DELETE' });
+    if (res.ok) { showToast('Deleted'); loadRecordings(); }
+  } catch(e) {}
+}
+
+loadRecordings();
+</script>
+</body>
+</html>
